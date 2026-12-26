@@ -1,0 +1,65 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+sourceUrl: https://github.com/fivemk/sbx-kits
+displayName: Toolkit
+description: Installs ffmpeg, ImageMagick and Oh My Bash in the image overlay, and whitelists some domains.
+version: "1.0.0"
+
+capabilities:
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      install:
+        allow:
+          - deb.debian.org
+          - dhi.io
+          - github.com
+          - raw.githubusercontent.com
+      runtime:
+        allow:
+          - alchemy.run
+          - better-auth.com
+          - effect.website
+          - email-sdk.dev
+          - evlog.dev
+          - files-sdk.dev
+          - lucide.dev
+          - nitro.build
+          - orm.drizzle.team
+          - pglite.dev
+          - react.email
+          - reactflow.dev
+          - react-call.desko.dev
+          - react-dropzone.js.org
+          - tailwindcss.com
+          - tanstack.com
+          - ui-sdk.dev
+          - ui.shadcn.com
+          - valibot.dev
+          - varlock.dev
+          - viem.sh
+          - zod.dev
+
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        - command: |
+            set -eu
+            if [ -d /home/agent/.oh-my-bash ] || { [ -f /home/agent/.bashrc ] && grep -q "export OSH='/usr/share/oh-my-bash'" /home/agent/.bashrc; }; then
+                echo "Oh My Bash is already enabled for agent."
+                exit 0
+            fi
+            if [ -f /home/agent/.bashrc ] || [ -h /home/agent/.bashrc ]; then
+                mv /home/agent/.bashrc "/home/agent/.bashrc.omb-backup-$(date +%Y%m%d%H%M%S)"
+            fi
+            cp /usr/share/oh-my-bash/bashrc /home/agent/.bashrc
+            if [ -f /home/agent/.bash_profile ] || [ -h /home/agent/.bash_profile ]; then
+                mv /home/agent/.bash_profile "/home/agent/.bash_profile.omb-backup-$(date +%Y%m%d%H%M%S)"
+            fi
+            cp /usr/share/oh-my-bash/templates/bash_profile.osh-template /home/agent/.bash_profile
+          user: "1000"
+          description: Enable Oh My Bash for the agent user
+
+  - type: com.docker.sandbox/agent-context@1
+    config:
+      contentFile: ./toolkit-context.md

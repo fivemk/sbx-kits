@@ -1,0 +1,74 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: workload
+sourceUrl: https://github.com/fivemk/sbx-kits
+displayName: T3Shell
+description: >-
+  A plain shell sandbox on DHI: bash, git, apt, a Docker engine with compose and buildx that
+  sbx starts automatically, plus common CLI tooling (curl, gh, jq, make) and Python with pip and uv.
+  The base workload agent mixins layer onto; it ships no agent and declares no credentials.
+  This version also includes fzf, bat and libraries used by the t3 server on the sandbox.
+version: "1.1.0"
+
+provides:
+  - apt-get@3.0.4
+  - awk@1.3.4
+  - bash@5.2.37
+  - coreutils@9.7
+  - curl@8.14.1
+  - docker-buildx@0.39.1
+  - docker-compose@5.8.1
+  - docker-engine@29.10.2
+  - docker@29.10.2
+  - flock@2.41.5
+  - git@2.47.3
+  - glibc@2.41
+  - gpg@2.4.7
+  - grep@3.11
+  - jq@1.8.2
+  - libgcc@14.2.0
+  - libstdcxx@14.2.0
+  - make@4.4.1
+  - openssl@3.5.10
+  - pip@26.3.1
+  - python@3.14.11
+  - ripgrep@14.1.1
+  - sed@4.9
+  - ssh-add@10.0
+  - ssh-keygen@10.0
+  - ssh@10.0
+  - unzip@6.0
+  - uv@0.14.0
+  - wget@1.25.0
+
+capabilities:
+  - type: com.docker.sandbox/sbx@1
+
+  - type: com.docker.sandbox/agent-context@1
+    optional: true
+    config: &agent-context
+      filename: AGENTS.md
+      content: |
+        This is a plain shell sandbox on DHI: bash, git, apt, a Docker
+        engine (compose/buildx) that sbx starts for you, curl, gh, jq,
+        make, and Python 3 with pip and uv. This kit ships no network
+        policy of its own: outbound access, including the apt sources
+        (deb.debian.org, dhi.io), is whatever the sandbox policy and
+        composed kits allow. This version also includes fzf, bat and
+        libraries used by the t3 server on the sandbox.
+  - type: com.docker.sandbox/agent-context@2
+    optional: true
+    config: *agent-context
+
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        - command: |
+            [ -n "${SANDBOX_ID:-}" ] || exit 0
+            [ -s /etc/machine-id ] && exit 0
+            printf 'sbx-machine-id:%s' "$SANDBOX_ID" | sha256sum | cut -c1-32 > /etc/machine-id
+            mkdir -p /var/lib/dbus
+            ln -sf /etc/machine-id /var/lib/dbus/machine-id
+          description: Derive a stable per-sandbox /etc/machine-id from SANDBOX_ID
+          env: [SANDBOX_ID]
+          user: "0"

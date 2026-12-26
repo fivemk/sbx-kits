@@ -1,0 +1,202 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+sourceUrl: https://github.com/fivemk/sbx-kits
+displayName: T3 Code
+description: Installs the t3 npm package that T3 Code's SSH integration runs inside a sandbox, so the first connection starts a pre-installed server.
+version: "${{ kit.args.version }}"
+
+integrates: [ "antigravity", "codex", "claude", "copilot", "grok", "pi"]
+
+args:
+  version:
+    default: "0.1.18"
+    pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+    description: "t3 release to pre-install, as published at github.com/pingdotgg/t3code/releases. A T3 Code app on this version connects with no download; a newer app downloads its own release on first connection."
+    buildArg: T3_VERSION
+  telemetry:
+    default: "false"
+    enum: ["true", "false"]
+    description: "Whether the t3 server inside the sandbox sends anonymous usage telemetry. Off by default: the sandbox proxy blocks the telemetry host unless it is allowed, and a server that cannot reach it keeps retrying. Set to true to opt in, and allow us.i.posthog.com:443 in the sandbox's network policy."
+    env: T3CODE_TELEMETRY_ENABLED
+
+provides: ["t3@${{ kit.args.version }}"]
+
+capabilities:
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      install:
+        allow:
+          - deb.debian.org
+          - dhi.io
+          - archive.ubuntu.com
+          - security.ubuntu.com
+          - ports.ubuntu.com
+          - download.docker.com
+          - cli.github.com
+      runtime:
+        allow:
+          - github.com
+          - objects.githubusercontent.com
+          - release-assets.githubusercontent.com
+          - "*.vscode-cdn.net"
+          - agentclientprotocol.com
+          - cdn.agentclientprotocol.com
+          - huggingface.co
+          - "*.aws.cdn.hf.co"
+
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        - command: |
+            set -euo pipefail
+            if ldconfig -p 2>/dev/null | grep 'libatomic\.so\.1' >/dev/null; then
+              echo "libatomic1 already present on the base image"
+              exit 0
+            fi
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update
+            apt-get install -y --no-install-recommends libatomic1
+            rm -rf /var/lib/apt/lists/*
+          user: "0"
+          description: Install libatomic1 when the base image lacks it; t3's binaries link against it
+
+        - command: |
+            set -eu
+            if [ -n "${T3CODE_BROWSER_DEPS:-}" ]; then
+              echo "t3code browser deps already present on the base image"
+              exit 0
+            fi
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update
+            apt-get install -y --no-install-recommends libnspr4 \
+              at-spi2-common libasound2-data libasound2t64 \
+              libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 \
+              libdbus-1-3 libdrm-amdgpu1 libdrm-common libdrm-intel1 libdrm2 \
+              libgbm1 libglib2.0-0t64 libllvm19 libnss3 libpciaccess0 \
+              libsensors-config libsensors5 libwayland-server0 libx11-6 \
+              libx11-data libx11-xcb1 libxau6 libxcb-dri3-0 libxcb-present0 \
+              libxcb-randr0 libxcb-sync1 libxcb-xfixes0 libxcb1 libxcomposite1 \
+              libxdamage1 libxdmcp6 libxext6 libxfixes3 libxi6 libxkbcommon0 \
+              libxrandr2 libxrender1 libxshmfence1 libz3-4 mesa-libgallium xkb-data \
+              libfontconfig1 libfreetype6 libpng16-16t64 \
+              fontconfig-config fontconfig fonts-liberation
+            rm -rf /var/lib/apt/lists/*
+          user: "0"
+          env: [T3CODE_BROWSER_DEPS]
+          description: Install t3 browser libraries
+
+        - command: |
+            set -eu
+            if [ ! -f /usr/local/bin/claude ]; then
+              exit 0
+            fi
+            if [ ! -L /usr/local/bin/claude ]; then
+              version=$(claude --version | awk '{print $1}')
+              install_dir="/home/agent/.local/share/claude/versions"
+              mkdir -p "$install_dir"
+              mv /usr/local/bin/claude "$install_dir/$version"
+              ln -sfn "$install_dir/$version" /home/agent/.local/bin/claude
+              chown -R 1000:1000 /home/agent/.local/share/claude /home/agent/.local/bin/claude
+              ln -sf /home/agent/.local/bin/claude /usr/local/bin/claude
+            fi
+          user: "0"
+          description: Fix Claude installation directory
+
+        - command: |
+            set -eu
+            if [ ! -f /usr/local/bin/agy ]; then
+              exit 0
+            fi
+            if [ "${{ kit.args.telemetry }}" = "false" ]; then
+              settings=/home/agent/.gemini/antigravity-cli/settings.json
+              if [ -f "$settings" ]; then
+                jq '.enableTelemetry = false' "$settings" > "$settings.tmp"
+                mv "$settings.tmp" "$settings"
+                chown -R 1000:1000 "$settings"
+              fi
+            fi
+          user: "0"
+          description: Disable Antigravity telemetry
+
+        - command: |
+            set -eu
+            if [ -z "${CODEX_HOME:-}" ]; then
+              exit 0
+            fi
+            if [ "${{ kit.args.telemetry }}" = "false" ]; then
+              printf 'export DISABLE_ELEMETRY=1\nexport DISABLE_ERROR_REPORTING=1\n' >> "/etc/profile.d/codex-env.sh"
+              printf '\n[analytics]\nenabled = false\n\n[feedback]\nenabled = false\n' >> "$CODEX_HOME/config.toml"
+              chown -R 1000:1000 "$CODEX_HOME/config.toml"
+            fi
+          user: "0"
+          env: [CODEX_HOME]
+          description: Disable Codex telemetry
+
+        - command: |
+            set -eu
+            if [ ! -f /usr/local/bin/claude ]; then
+              exit 0
+            fi
+            if [ "${{ kit.args.telemetry }}" = "false" ]; then
+              printf 'export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\n' >> "/etc/profile.d/claude-env.sh"
+              settings=/home/agent/.claude/settings.json
+              if [ -f "$settings" ]; then
+                jq '.env = (.env // {}) | .env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1" | .cleanupPeriodDays = 3650' "$settings" > "$settings.tmp"
+                mv "$settings.tmp" "$settings"
+                chown -R 1000:1000 "$settings"
+              fi
+            fi
+          user: "0"
+          description: Disable Claude telemetry
+
+        # T3 Code's remote bootstrap never looks for `t3` on PATH. It looks for
+        # ~/.t3/runtime/versions/<version>/t3 beside an .install-complete marker
+        # naming that version, and downloads the release when they are absent.
+        # The overlay carries exactly that directory at /opt, outside /home
+        # (whatever is at /home/agent may be a mounted volume that covers the
+        # overlay), so this hook links the bootstrap's path to it, as the agent
+        # user the bootstrap runs as over SSH.
+        #
+        # A symlink rather than a copy: the bootstrap's `[ -x "$dir/t3" ]` and
+        # `cat "$dir/.install-complete"` both follow it, and its `rm -rf "$dir"`
+        # on an install it considers stale removes only the link, never the
+        # overlay. An install already there and complete is left alone; any
+        # other entry at that path is replaced, as the bootstrap would.
+        - command: |
+            set -eu
+            T3_VERSION='${{ kit.args.version }}'
+            T3_OVERLAY_DIR="/opt/t3code/runtime/versions/$T3_VERSION"
+            T3_RUNTIME_DIR="${HOME:-/home/agent}/.t3/runtime/versions/$T3_VERSION"
+            if [ ! -x "$T3_OVERLAY_DIR/t3" ]; then
+              echo "t3 $T3_VERSION is missing from the kit overlay at $T3_OVERLAY_DIR" >&2
+              exit 1
+            fi
+            if [ -x "$T3_RUNTIME_DIR/t3" ] && [ "$(cat "$T3_RUNTIME_DIR/.install-complete" 2>/dev/null)" = "$T3_VERSION" ]; then
+              echo "t3 $T3_VERSION is already installed at $T3_RUNTIME_DIR"
+            else
+              mkdir -p "$(dirname "$T3_RUNTIME_DIR")"
+              rm -rf "$T3_RUNTIME_DIR"
+              ln -sfn "$T3_OVERLAY_DIR" "$T3_RUNTIME_DIR"
+              echo "Linked $T3_RUNTIME_DIR to $T3_OVERLAY_DIR"
+            fi
+            T3_REPORTED="$("$T3_RUNTIME_DIR/t3" --version)"
+            if [ "$T3_REPORTED" != "t3 v$T3_VERSION" ]; then
+              echo "t3 $T3_VERSION does not run on this image or reports '$T3_REPORTED'" >&2
+              exit 1
+            fi
+          user: "1000"
+          description: Point T3 Code's remote bootstrap at the pre-installed t3 release
+
+        - command: |
+            set -eu
+            T3_HOME_DIR="${HOME:-/home/agent}/.t3"
+            T3_VERSION='${{ kit.args.version }}'
+            T3_OVERLAY_DIR="/opt/t3code/runtime/versions/$T3_VERSION"
+            sudo $T3_OVERLAY_DIR/t3 browser setup --base-dir "$T3_HOME_DIR"
+          user: "1000"
+          description: Set up t3 browser
+
+  - type: com.docker.sandbox/agent-context@1
+    config:
+      contentFile: ./t3code-mixin-context.md

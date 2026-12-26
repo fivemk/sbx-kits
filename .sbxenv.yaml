@@ -1,0 +1,46 @@
+schemaVersion: "1"
+agent: t3shell
+
+# workspace: ${{ env.projectDir }}
+
+args:
+  repo:
+    default: ""
+    description: GitHub repository to optionally clone in the sandbox workspace dir.
+    pattern: '^(?:(?:[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(?:\.git)?|https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(?:\.git)?|git@github\.com:[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(?:\.git)?)|)$'
+  ref:
+    default: ""
+    description: Optional git ref (branch, tag, or 7–40 hex commit SHA) to check out.
+    pattern: '^[A-Za-z0-9._/-]*$'
+  revision:
+    default: latest
+    description: Published kit tag; use a commit SHA for a reproducible environment.
+    pattern: '^[A-Za-z0-9_.-]+$'
+
+env:
+  DO_NOT_TRACK: 1
+  DISABLE_TELEMETRY: 1
+
+kits:
+  - source: ghcr.io/fivemk/sbx/t3shell:${{ env.args.revision }}
+  - source: docker.io/sbx/antigravity-mixin:1.6.4
+  - source: ghcr.io/fivemk/sbx/antigravity-brain:1.0.0
+  - source: docker.io/sbx/codex-mixin:0.180.0
+  - source: docker.io/sbx/codex-sessions:1.1.0
+  - source: docker.io/sbx/claude-mixin:2.1.358
+  - source: docker.io/sbx/claude-sessions:1.1.0
+  - source: docker.io/sbx/github-ssh:1.2.1
+  - source: docker.io/sbx/git-ssh-sign:1.0.4
+  - source: ghcr.io/fivemk/sbx/vite-plus:${{ env.args.revision }}
+  - source: ghcr.io/fivemk/sbx/t3code-mixin:${{ env.args.revision }}
+  - source: ghcr.io/fivemk/sbx/t3code-userdata:${{ env.args.revision }}
+  - source: ghcr.io/fivemk/sbx/toolkit:${{ env.args.revision }}
+  - source: ghcr.io/fivemk/sbx/github-clone:${{ env.args.revision }}
+    args:
+      repo: ${{ env.args.repo }}
+      ref: ${{ env.args.ref }}
+
+lifecycle:
+  postCreate:
+    - name: Modify sandbox agents global context
+      command: sh sbx-context.sh

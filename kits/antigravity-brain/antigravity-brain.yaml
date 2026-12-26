@@ -1,0 +1,53 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+sourceUrl: https://github.com/fivemk/sbx-kits
+displayName: Antigravity host sessions
+description: Retain antigravity brain state on the host across sandbox removal.
+version: "1.0.0"
+
+requires: ["antigravity"]
+
+capabilities:
+  - type: com.docker.sandbox/host-mount@1
+    config:
+      path: /home/agent/antigravity-history
+      mode: "0700"
+
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        - command: |
+            set -eu
+            case "${SANDBOX_NAME:-}" in
+              "" | . | .. | */*)
+                printf 'SANDBOX_NAME must be one path segment, got: "%s"\n' "${SANDBOX_NAME:-}" >&2
+                exit 1
+                ;;
+            esac
+            state="/home/agent/.gemini/antigravity-cli"
+            history="/home/agent/antigravity-history/$SANDBOX_NAME"
+            mkdir -p "$state"
+            for name in brain; do
+              link="$state/$name"
+              target="$history/$name"
+              mkdir -p "$target"
+              if [ -L "$link" ]; then
+                if [ "$(readlink "$link")" != "$target" ]; then
+                  printf 'Refusing to replace unexpected symlink: %s\n' "$link" >&2
+                  exit 1
+                fi
+                continue
+              fi
+              # rmdir preserves existing data and refuses mounted volumes.
+              if [ -e "$link" ]; then
+                if ! rmdir "$link"; then
+                  printf 'Cannot replace %s; move existing data to the host directory first.\n' "$link" >&2
+                  exit 1
+                fi
+              fi
+              ln -s "$target" "$link"
+            done
+          description: Link antigravity brain state to this sandbox's host-shared directory
+          env: [SANDBOX_NAME]
+          user: "1000"
