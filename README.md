@@ -61,6 +61,8 @@ kits:
   - ...
 ```
 
+Comment out or delete the kits you don't need from `.sbxenv.yaml`
+
 ### Set up secrets
 
 Go to [GitHub Tokens](https://github.com/settings/tokens) to create a scoped Personal Access Token
@@ -117,7 +119,7 @@ Download the T3 Code app. https://t3.codes/
 Settings > Environments > SSH
 
 # The non-root user is agent@<SANDBOX_NAME>.sbx
-agents@dev.sbx
+agent@dev.sbx
 ```
 
 ### VS Code Remote SSH
@@ -266,6 +268,9 @@ If you tear down a sandbox and recreate it wth the same name. The following dire
 ~/.codex/sessions
 ~/.codex/archived_sessions
 
+# Antigravity persisted data
+~/.gemini/antigravity-cli/brain
+
 # T3 Code persisted data.
 ~/.t3/userdata
 ~/.t3/scratch
@@ -279,5 +284,5 @@ If you tear down a sandbox and recreate it wth the same name. The following dire
 sbx reset --preserve-secrets
 
 # Set up the default settings, policy and local ssh
-sh setup-sbx
+sh sbx-setup
 ```

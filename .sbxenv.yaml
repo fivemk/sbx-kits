@@ -23,7 +23,7 @@ env:
 
 kits:
   - source: ghcr.io/fivemk/sbx/t3shell:${{ env.args.revision }}
-  - source: docker.io/sbx/antigravity-mixin:1.6.4
+  - source: docker.io/sbx/antigravity-mixin:1.6.5
   - source: ghcr.io/fivemk/sbx/antigravity-brain:1.0.0
   - source: docker.io/sbx/codex-mixin:0.180.0
   - source: docker.io/sbx/codex-sessions:1.1.0
